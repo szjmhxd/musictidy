@@ -208,6 +208,12 @@ class PlannerTest(unittest.TestCase):
         ops2 = cli.build_ops([self._rec("/夸克网盘/音乐/旧/张韶涵 - 01.梦里花.flac")], "openlist", root, opts)
         self.assertIn("tags", [x["kind"] for x in ops2])
 
+    def test_openlist_path_from_windows_drive(self):
+        self.assertEqual(cli.openlist_path(r"Q:\夸克网盘\音乐"), "/夸克网盘/音乐")
+        self.assertEqual(cli.openlist_path("q:/夸克网盘/音乐/"), "/夸克网盘/音乐")
+        self.assertEqual(cli.openlist_path("/夸克网盘/音乐"), "/夸克网盘/音乐")
+        self.assertEqual(cli.openlist_path("Q:\\"), "/")
+
     def test_select_under(self):
         recs = [{"path": "/a/b/c.flac", "rel": "b/c.flac", "status": "已匹配"},
                 {"path": "/a/d/e.flac", "rel": "d/e.flac", "status": "已匹配"},

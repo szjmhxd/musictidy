@@ -231,6 +231,22 @@ def _posix(path: str) -> str:
     return str(path or "").replace("\\", "/")
 
 
+def openlist_path(raw: str) -> str:
+    """把用户输入规范成 OpenList 云端绝对路径。
+
+    支持两种写法：
+    - 云端路径：``/夸克网盘/音乐``
+    - Windows 盘符映射路径（如 OpenList WebDAV 挂到 Q:）：``Q:\\夸克网盘\\音乐`` → ``/夸克网盘/音乐``
+    磁盘挂载根本身对应 OpenList 根目录 ``/``。
+    """
+    s = str(raw or "").strip()
+    if len(s) >= 2 and s[0].isalpha() and s[1] == ":" and (len(s) == 2 or s[2] in "\\/"):
+        s = s[2:]
+    s = _posix(s)
+    s = s.strip("/")
+    return "/" + s if s else "/"
+
+
 def _join_root(backend: str, root: str, rel: str) -> str:
     rel = rel.strip("/")
     if backend == "openlist":
@@ -362,11 +378,14 @@ def cmd_scan(args) -> int:
     state_path = _state_path(args)
     interval = _log_interval(args)
     if args.openlist or (not os.path.isdir(root_raw) and root_raw.startswith("/") and _openlist_env()["openlist"]):
-        if not root_raw.startswith("/"):
-            _err("OpenList 远端路径必须以 / 开头，例如 /夸克网盘/音乐")
+        if not root_raw.startswith("/") and not (
+            len(root_raw) >= 2 and root_raw[0].isalpha() and root_raw[1] == ":" and
+            (len(root_raw) == 2 or root_raw[2] in "\\/")
+        ):
+            _err("OpenList 远端路径必须以 / 开头（或写 WebDAV 盘符路径，如 Q:\\夸克网盘\\音乐）")
             return 2
         api = openlist_from_args(args)
-        state = _scan_openlist(api, root_raw, interval)
+        state = _scan_openlist(api, openlist_path(root_raw), interval)
     else:
         state = _scan_local(root_raw, state_path, interval)
     save_state(state_path, state)
@@ -1334,7 +1353,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_common(common)
 
     s = sub.add_parser("scan", parents=[common], help="扫描音频文件（本地目录或 OpenList 远端路径）")
-    s.add_argument("root", help="本地音乐库目录，或 OpenList 云端路径（配合 --openlist）")
+    s.add_argument("root", help="本地音乐库目录，或 OpenList 云端路径（如 /夸克网盘/音乐，或 WebDAV 盘符路径 Q:\\夸克网盘\\音乐）— 配合 --openlist")
     _add_openlist_args(s)
     s.set_defaults(func=cmd_scan)
 
