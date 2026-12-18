@@ -43,7 +43,22 @@ python -m musictidy gui
 
 流程：选目录 → 1.扫描 → 2.识别 → 3b.写入预览 → 3.写入标签 → 4.归档计划 → 4b.执行归档 → 5.导出歌词/封面。每步结果在表格里可见，日志实时滚动。
 
-### 命令行
+### 命令行（状态文件流水线，支持 OpenList）
+
+`python -m musictidy.cli`：扫描 → 识别 → 预览计划 → 执行 → 撤销，状态落盘可续跑；本地目录与
+OpenList 云盘（如夸克网盘）两种后端，支持只读远端音频头部识别、服务端改名/移动、上传歌词封面与撤销。
+完整说明见 **[docs/CLI.md](docs/CLI.md)**。
+
+```bash
+python -m musictidy.cli --state 库.state.json scan "D:\Music"     # 或 scan "/夸克网盘/音乐" --openlist http://127.0.0.1:15244
+python -m musictidy.cli --state 库.state.json identify
+python -m musictidy.cli --state 库.state.json plan --out plan.json
+python -m musictidy.cli --state 库.state.json apply --yes          # OpenList 写标签加 --write-tags（默认不传音频）
+python -m musictidy.cli --state 库.state.json undo --yes
+python -m musictidy.cli --state 库.state.json status
+```
+
+### 命令行（旧版索引 CSV 命令）
 
 ```bash
 # 识别（联网，按专辑分组查询，比逐首搜索快得多）
@@ -80,6 +95,10 @@ python -m musictidy export --root "D:\Music"
 | `FFMPEG` / `FPCALC` | PATH 查找 | 音频指纹工具路径 |
 | `MTCLI_QPS` | `2.5` | 对接口的请求速率上限 |
 | `MTCLI_ROOT` | `M:\_整理` | export 命令默认扫描目录 |
+| `MUSICTIDY_OPENLIST_URL` | — | CLI 的 OpenList 地址（如 `http://127.0.0.1:15244`） |
+| `MUSICTIDY_OPENLIST_TOKEN` / `MUSICTIDY_OPENLIST_TOKEN_FILE` | — | CLI 的 OpenList 令牌 / 令牌文件路径 |
+| `MUSICTIDY_OPENLIST_USER` / `MUSICTIDY_OPENLIST_PASSWORD` | — | CLI 用账号密码自动登录 OpenList |
+| `MUSICTIDY_LOG_INTERVAL` | `5` | CLI 心跳日志间隔秒（`0` 关闭） |
 
 ## 自行打包 exe
 
