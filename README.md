@@ -51,6 +51,7 @@ OpenList 云盘（如夸克网盘）两种后端，支持只读远端音频头�
 
 ```bash
 python -m musictidy.cli --state 库.state.json scan "D:\Music"     # 或 scan "/夸克网盘/音乐" --openlist http://127.0.0.1:15244
+# OpenList 的 WebDAV 挂载盘也可直接写：scan "Q:\夸克网盘\音乐" --openlist http://127.0.0.1:15244（自动转云端路径）
 python -m musictidy.cli --state 库.state.json identify
 python -m musictidy.cli --state 库.state.json plan --out plan.json
 python -m musictidy.cli --state 库.state.json apply --yes          # OpenList 写标签加 --write-tags（默认不传音频）

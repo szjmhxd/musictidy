@@ -77,8 +77,13 @@ OpenList 参数（可放在 `scan` / `identify` / `apply` / `undo` 后）：
 | `--openlist-token-file FILE` | `MUSICTIDY_OPENLIST_TOKEN_FILE` | 从文件读令牌（去掉首尾空白） |
 | `--openlist-user` / `--openlist-password` | `MUSICTIDY_OPENLIST_USER` / `MUSICTIDY_OPENLIST_PASSWORD` | 用账号密码自动 `/api/auth/login` |
 
-扫描时的根路径就是云盘在 OpenList 里的路径（如 `/夸克网盘/音乐`）；`scan` 时带 `--openlist`
+扫描时的根路径就是云盘在 OpenList 里的路径（如 `/夸克网盘/音乐`）；也可以直接写 Windows 上
+OpenList WebDAV 挂载的盘符路径（如 `Q:\夸克网盘\音乐`），带 `--openlist` 时 CLI 会自动去掉盘符
+转成云端路径 `/夸克网盘/音乐`（假设该盘挂载的就是 OpenList 根目录）。`scan` 时带 `--openlist`
 即确定为 OpenList 后端并写入状态文件，之后命令按状态文件里的后端执行，只需再提供连接参数即可。
+
+> 不要把 `Q:\...` 当本地目录跑（不加 `--openlist`）：那样会走 SMB/WebDAV 本地文件读取标签，既慢
+> 又触发整首下载。OpenList 挂载路径一律配合 `--openlist` 使用。
 
 ## 命令说明
 
@@ -86,6 +91,7 @@ OpenList 参数（可放在 `scan` / `identify` / `apply` / `undo` 后）：
 
 - 本地：`os.walk` 枚举 `AUDIO_EXT` 音频（`.flac .mp3 .wav .ape .m4a .wma .aac .ogg .dff .dsf`），忽略 `._*`。
 - OpenList：从根路径递归 `/api/fs/list`（自动翻页），记录云端路径与大小；个别目录读失败跳过并汇总提示。
+  根路径支持 `/夸克网盘/音乐` 或 WebDAV 盘符写法 `Q:\夸克网盘\音乐`（去掉盘符、`\` 转 `/`）。
 - 结果写入状态文件 `records[{path, rel, name, ext, size, duration, status:"待识别", checked:false, target, note}]`。
 
 ### identify `[--retry] [--limit N] [--workers 8] [--chunk 200] [--no-probe]`
@@ -250,7 +256,7 @@ CLI 按 `vendor/mediashelf` 的同款方式被 `port-manager` 调用，不需要
 ## 测试
 
 ```bash
-python -m unittest discover -s tests -v    # 15 项：远端头部解析、计划构建、本地端到端、OpenList mock 端到端
+python -m unittest discover -s tests -v    # 16 项：远端头部解析、计划构建、路径转换、本地端到端、OpenList mock 端到端
 python smoke_test.py                       # 原有冒烟（GUI 项需要带 Tk 的 Python）
 ```
 
