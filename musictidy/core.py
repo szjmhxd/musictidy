@@ -141,12 +141,12 @@ class RateLimiter:
 LIMITER = RateLimiter(float(os.environ.get("MTCLI_QPS", "2.5")))
 
 
-def http_json(url: str, retries: int = 4, timeout: int = 25):
+def http_json(url: str, retries: int = 4, timeout: int = 25, headers: dict | None = None):
     last = None
     for i in range(retries):
         LIMITER.wait()
         try:
-            req = urllib.request.Request(url, headers=UA)
+            req = urllib.request.Request(url, headers={**UA, **(headers or {})})
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return json.loads(r.read())
         except urllib.error.HTTPError as e:
@@ -240,7 +240,10 @@ def netease_album(album_id, use_cache: bool = True):
             return rec
         except Exception:
             pass
-    d = http_json(f"https://music.163.com/api/album/{album_id}")
+    # 2026-12 起 /api/album/{id} 不带 PC 客户端 Cookie 会返回 code=-462（风控），
+    # /api/v1/album/{id} 虽返回 200 但 songs 为空；带 os=pc Cookie 后老接口恢复正常。
+    d = http_json(f"https://music.163.com/api/album/{album_id}",
+                  headers={"Cookie": "os=pc; appver=2.9.7"})
     if not d or not d.get("album"):
         return None
     a = d["album"]
@@ -1035,23 +1038,18 @@ def read_tag_info(path: str) -> dict:
     }
 
 
-def info_with_tags(path: str) -> dict:
-    """parse_path（文件名/目录）+ 内嵌标签 + 歌词头 [ar:] 合并。
+def build_info(rel_path: str, tag: dict | None = None, lar: str = "") -> dict:
+    """parse_path + 内嵌标签 + 歌词头 [ar:] 合并（不读文件，纯函数）。
 
-    扁平目录里文件名常不含歌手（"01 曲名.flac"），标签里的歌手/专辑比
-    文件名可靠得多；但曲序仍以文件名为准——很多老标签 tracknumber 是错的
-    （MusicTag 时代全写 1），文件名的序号反而可信。
-
-    反过来标签也不全可信：下载站/网盘分享的文件常把上传账号写进歌手字段
-    （"用户429910790"、纯数字 QQ 号），照着落盘就生成账号文件夹。账号名
-    一律剔除，改用歌词头 [ar:] 兜底；与目录歌手不一致时把 [ar:] 留在
-    lyric_ar 字段，匹配阶段拿它当歌手线索搜专辑。
+    rel_path 是相对音乐库根的路径（或以 "/" 开头的合成路径），第 1 段是歌手包；
+    tag 与 read_tag_info 返回值同结构；lar 是歌词头 [ar:] 的歌手。
+    info_with_tags / CLI 的 OpenList 远端扫描共用这一份合并规则。
     """
-    info = dict(parse_path(path))
+    info = dict(parse_path(rel_path))
     # 目录名也可能是上传账号（"用户429910790" 文件夹）
     if info.get("artist") and not clean_artist(info["artist"]):
         info["artist"] = ""
-    tag = read_tag_info(path)
+    tag = tag or {}
     if not info.get("artist") and tag.get("artist"):
         a = clean_artist(tag["artist"].split("/")[0])
         if a:
@@ -1069,12 +1067,30 @@ def info_with_tags(path: str) -> dict:
         if tag.get("year"):
             info["year_hint"] = tag["year"]
     # 歌词头 [ar:] 是最后的真值来源：账号污染标签/目录名时它还写着原唱。
-    lar = read_lyric_artist(path)
     if lar:
         info["lyric_ar"] = lar
         if not info.get("artist"):
             info["artist"] = lar
     return info
+
+
+def info_with_tags(path: str, rel_path: str | None = None) -> dict:
+    """parse_path（文件名/目录）+ 内嵌标签 + 歌词头 [ar:] 合并。
+
+    扁平目录里文件名常不含歌手（"01 曲名.flac"），标签里的歌手/专辑比
+    文件名可靠得多；但曲序仍以文件名为准——很多老标签 tracknumber 是错的
+    （MusicTag 时代全写 1），文件名的序号反而可信。
+
+    反过来标签也不全可信：下载站/网盘分享的文件常把上传账号写进歌手字段
+    （"用户429910790"、纯数字 QQ 号），照着落盘就生成账号文件夹。账号名
+    一律剔除，改用歌词头 [ar:] 兜底；与目录歌手不一致时把 [ar:] 留在
+    lyric_ar 字段，匹配阶段拿它当歌手线索搜专辑。
+
+    rel_path 可选：路径不在“盘符根目录”下时（如 D:\\Music\\张韶涵\\...），
+    传相对音乐库根的路径（"张韶涵/专辑/xx.flac"），parse_path 只认第一段为歌手包。
+    """
+    source = rel_path if rel_path is not None else path
+    return build_info(source, read_tag_info(path), read_lyric_artist(path))
 
 
 # ---------------------------------------------------------------- 名称路线
@@ -1174,8 +1190,10 @@ def search_cached(keyword: str, src: str = "netease"):
     return res
 
 
-def match_one(path: str, duration: float) -> dict:
-    info = info_with_tags(path)
+def match_one(path: str, duration: float, info: dict | None = None) -> dict:
+    """单曲搜索匹配。info 可选：调用方已解析好（如 OpenList 远端只拿到部分标签）
+    时直接传入，避免再去读本地文件。"""
+    info = info if info is not None else info_with_tags(path)
     artist, title = info["artist"], info["title"]
     lar = info.get("lyric_ar") or ""
     src = pick_source(artist or lar)
@@ -1415,6 +1433,9 @@ def locate_track(alb: dict, info: dict, title: str, duration: float, out: dict) 
                 # 碟内序号与碟号，写标签用；单碟时 no == position
                 out["track_num"] = s.get("no") or s["position"]
                 out["disc"] = s.get("cd") or ""
+                # 云端曲名是规范化后的真值（文件名可能带 "01." 前缀或别名），
+                # 归档命名与写标签都用它；单曲路线本来也会填 m_title。
+                out["m_title"] = s.get("title") or out.get("m_title") or ""
                 # 演唱者以云端这首的为准。合辑/原声带里各曲歌手不同，
                 # 用包名歌手会把整张原声带都写成周杰伦。
                 if s.get("artists"):

@@ -61,15 +61,22 @@ def match_files(rows: list[dict], workers: int = 8, log=print) -> list[dict]:
     rows = [dict(r) for r in rows]
     log(f"识别 {len(rows)} 个文件，{workers} 线程")
 
+    # 行里可以预先带上 info / dur（CLI 的 OpenList 模式无法读本地文件，
+    # 用路径 + 远端部分标签解析出 info，时长来自 STREAMINFO 等）；
+    # 没带就按原逻辑从本地路径读取。
     log("探测时长 ...")
     with ThreadPoolExecutor(max_workers=workers) as ex:
-        durations = list(ex.map(lambda r: duration_of(r["path"]), rows))
-    for r, d in zip(rows, durations):
+        durations = list(ex.map(
+            lambda r: r["dur"] if "dur" in r else duration_of(r["path"]), rows))
+        infos = list(ex.map(
+            lambda r: r["info"] if isinstance(r.get("info"), dict) else info_with_tags(r["path"]), rows))
+    for r, d, inf in zip(rows, durations, infos):
         r["dur"] = d
+        r["info"] = inf
 
     groups = {}
     for r in rows:
-        info = info_with_tags(r["path"])
+        info = r["info"]
         key = (artist_key(info["artist"]), _album_key(info["album_guess"]))
         groups.setdefault(key, {"info": info, "files": []})["files"].append(r)
     log(f"分 {len(groups)} 组（每组一次专辑查询）")
@@ -89,14 +96,14 @@ def match_files(rows: list[dict], workers: int = 8, log=print) -> list[dict]:
         info = g["info"]
         src = pick_source(info["artist"])
         durations_ = [f["dur"] for f in g["files"]]
-        titles = [info_with_tags(f["path"])["title"] for f in g["files"]]
+        titles = [f["info"]["title"] for f in g["files"]]
         alb, q = resolve_album(info["artist"], info["album_guess"], durations_, src)
         opts = [(alb, q, src)]
         # 文件名里的演唱者 / 歌词头 [ar:] 也当歌手线索试一次：
         # 原声带/合辑混着别人的专辑，"嘻嘻" 这种网友昵称目录更是全靠 [ar:]。
         hints = []
         for f in g["files"]:
-            pi = info_with_tags(f["path"])
+            pi = f["info"]
             for h in (pi.get("artist_hint"), pi.get("lyric_ar")):
                 if h:
                     hints.append(h)
@@ -118,7 +125,7 @@ def match_files(rows: list[dict], workers: int = 8, log=print) -> list[dict]:
             q = 0.0
         recs = []
         for f in g["files"]:
-            pinfo = info_with_tags(f["path"])
+            pinfo = f["info"]
             out = {
                 "path": f["path"], "ext": f["ext"],
                 "artist_guess": pinfo["artist"], "title_guess": pinfo["title"],
@@ -155,7 +162,7 @@ def match_files(rows: list[dict], workers: int = 8, log=print) -> list[dict]:
 
     def work(f):
         try:
-            rec = match_one(f["path"], f["dur"])
+            rec = match_one(f["path"], f["dur"], info=f.get("info"))
         except Exception as e:
             rec = {"path": f["path"], "hit": False, "err": repr(e)[:80]}
         rec["ext"] = f["ext"]
@@ -261,6 +268,21 @@ def write_records(records: list[dict], workers: int = 8, dry: bool = False,
     return results
 
 
+def lead_artist(rec: dict) -> str:
+    """归档目录用的主歌手名。
+
+    匹配命中的歌手最可信；目录/标签歌手可能是上传账号（"用户429910790"），
+    账号名一律跳过，最后用歌词头 [ar:] 兜底。
+    """
+    for cand in (rec.get("m_artist"), rec.get("artist_guess"), rec.get("lyric_ar")):
+        for a in re.split(r"[、/,;&]|\s+feat\.?\s+|\s+ft\.?\s+|（|\(",
+                          cand or "", flags=re.I):
+            a = clean_artist(a)
+            if a:
+                return sanitize(a)
+    return "未知"
+
+
 def build_plan(records: list[dict], library_root: str) -> list[dict]:
     """从识别结果生成归档计划。
 
@@ -268,17 +290,6 @@ def build_plan(records: list[dict], library_root: str) -> list[dict]:
     无曲序的用「曲名.ext」（不带序号前缀）；同目标撞车时同录音留高音质，
     不同录音加 " (2)" 后缀。返回 [{src, dst, action, note}]。
     """
-    def lead_artist(rec):
-        # 匹配命中的歌手最可信；目录/标签歌手可能是上传账号
-        # （"用户429910790"），账号名一律跳过，最后用歌词头 [ar:] 兜底。
-        for cand in (rec.get("m_artist"), rec.get("artist_guess"), rec.get("lyric_ar")):
-            for a in re.split(r"[、/,;&]|\s+feat\.?\s+|\s+ft\.?\s+|（|\(",
-                              cand or "", flags=re.I):
-                a = clean_artist(a)
-                if a:
-                    return sanitize(a)
-        return "未知"
-
     plan = []
     by_target = {}
     for rec in records:
