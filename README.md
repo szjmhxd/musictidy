@@ -110,7 +110,7 @@ python -m musictidy export --root "D:\Music"
 
 ```bash
 pip install pyinstaller
-pyinstaller --noconfirm --onefile --windowed --name musictidy --collect-all zhconv --hidden-import musictidy.cli run_gui.py
+pyinstaller --noconfirm --onefile --windowed --name musictidy --collect-all zhconv --hidden-import musictidy.cli --add-data "musictidy/assets;musictidy/assets" run_gui.py
 # 产物在 dist/musictidy.exe；`dist\musictidy.exe --smoke` 做无界面自检，`dist\musictidy.exe --cli ...` 供 GUI 子进程调用 CLI
 ```
 

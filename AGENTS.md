@@ -17,6 +17,7 @@ musictidy/
 │   ├── quality.py      # 音频规格/质量评估
 │   ├── gui.py          # Apple HIG 风格 Tk 图形界面（复用 CLI 状态文件流水线）
 │   ├── gui_engine.py   # GUI 引擎：配置、状态/计划归一化与筛选、CLI 子进程任务封装（不依赖 tkinter）
+│   ├── assets/         # 窗口图标资源（logo.svg / logo.png / logo.ico，红色音符）
 │   └── __main__.py     # 旧命令行 match / write / organize / export
 ├── tests/              # unittest：test_cli.py、test_gui_engine.py + 极小 flac/mp3 夹具
 ├── docs/CLI.md         # 命令行版完整说明、OpenList 实测注意点、port-manager 接入约定
@@ -78,6 +79,7 @@ python -m musictidy.cli --state .state\quark.state.json undo --yes
 ## 图形界面（gui.py / gui_engine.py）
 
 - 入口：`python run_gui.py`、`python -m musictidy` 或 `python -m musictidy.gui`；打包后的 `run_gui.py` 支持 `--smoke` 自检与 `--cli ...` 转交 `musictidy.cli.main`。
+- 窗口图标：`musictidy/assets/logo.{svg,png,ico}`（iconfont 音符路径，填充 `#FF3B30`），`App._apply_window_icon()` 在 Windows 用 `iconbitmap(default=logo.ico)`、其余平台用 `iconphoto(True, logo.png)`；打包需 `--add-data "musictidy/assets;musictidy/assets"`。
 - 设计规范：遵循 Apple HIG（卡片、分段控件 ≤6 段、搜索框带图标 / 占位 / 清除、文本对比度 ≥4.5:1、桌面控件 ≥28pt、状态用「文字徽章 + 颜色」双信号、模态 sheet 单任务、进度可取消），浅 / 深色跟随系统并在主题切换时重建。
 - 架构：GUI 不再实现旧五步流水线，而是通过 `gui_engine.build_cli_args` 组装 `python -m musictidy.cli --state <state> --log-interval 1 scan|identify|plan|apply|undo` 子进程，流式读取日志、解析进度并支持停止；状态 / 计划分桶与飞牛小管家 `server/lib/music.js` 同构。GUI 在 OpenList 后端勾选「写入音乐标签」时额外追加 `--write-tags`。
 - 数据目录：`gui_engine.data_dir()` 默认 Windows `%APPDATA%\musictidy`、macOS `~/Library/Application Support/musictidy`、Linux `~/.local/share/musictidy`，可用 `MUSICTIDY_GUI_DIR` 覆盖；内含 `config.json`（权限 600）、`state.json`、`plan.json`、`logs/`。
