@@ -52,6 +52,10 @@ def main():
     _fix_stdio()
     if len(sys.argv) > 1 and sys.argv[1] == "--smoke":
         sys.exit(smoke())
+    if len(sys.argv) > 1 and sys.argv[1] == "--cli":
+        # GUI 在打包后通过 `musictidy.exe --cli ...` 调用同进程里的 CLI 子命令。
+        from musictidy.cli import main as cli_main
+        sys.exit(cli_main(sys.argv[2:]))
     try:
         from musictidy.gui import main as gui_main
     except ImportError as e:
