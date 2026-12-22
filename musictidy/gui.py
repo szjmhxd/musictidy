@@ -31,6 +31,19 @@ except ImportError as e:  # pragma: no cover
 from . import gui_engine as ge
 
 
+def _asset_file(name: str) -> str:
+    """定位随包图标资源（兼容源码运行与 PyInstaller 打包目录）。"""
+    candidates = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(Path(meipass) / "musictidy" / "assets" / name)
+    candidates.append(Path(__file__).resolve().parent / "assets" / name)
+    for path in candidates:
+        if path.is_file():
+            return str(path)
+    return ""
+
+
 # ================================================================== 主题
 def _detect_dark() -> bool:
     """跟随系统浅色/深色外观（不提供应用内开关，符合 HIG）。"""
@@ -850,6 +863,7 @@ class App(tk.Tk):
     def __init__(self, paths: ge.GuiPaths | None = None):
         super().__init__()
         self.title("音乐库整理")
+        self._apply_window_icon()
         self.paths = paths or ge.GuiPaths()
         self.paths.ensure()
         try:
@@ -917,6 +931,20 @@ class App(tk.Tk):
     # ------------------------------------------------------------ 缩放/字体
     def px(self, n) -> int:
         return max(1, int(round(n * self.scale)))
+
+    def _apply_window_icon(self):
+        """使用红色音符窗口图标（iconfont SVG 资源）。"""
+        try:
+            png = _asset_file("logo.png")
+            if png:
+                self._icon_photo = tk.PhotoImage(file=png)
+                self.iconphoto(True, self._icon_photo)
+            if sys.platform == "win32":
+                ico = _asset_file("logo.ico")
+                if ico:
+                    self.iconbitmap(default=ico)
+        except tk.TclError:
+            pass
 
     def _pick_family(self, candidates) -> str:
         try:
