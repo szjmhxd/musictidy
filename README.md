@@ -33,15 +33,19 @@ pip install -r requirements.txt
 
 ## 使用
 
-### 图形界面
+### 图形界面（Apple HIG 风格，与命令行 / 飞牛小管家共用同一套状态文件）
 
 ```bash
+python run_gui.py
+# 或（需已安装包）
 python -m musictidy
-# 或
-python -m musictidy gui
 ```
 
-流程：选目录 → 1.扫描 → 2.识别 → 3b.写入预览 → 3.写入标签 → 4.归档计划 → 4b.执行归档 → 5.导出歌词/封面。每步结果在表格里可见，日志实时滚动。
+- 界面按 Apple HIG 设计：卡片布局、分段控件（检测结果 / 整理计划、状态与动作筛选）、搜索框、统计卡、任务进度条与可折叠日志；浅色 / 深色跟随系统自动切换。
+- 流程与 CLI 完全一致：**扫描 → 识别（可重试未命中）→ 生成整理计划 → 执行整理（6 项动作确认弹窗）→ 撤销上次整理**，可直接在界面里切换本地目录或 OpenList 云盘（地址、令牌文件 / 令牌、HTTP 代理、目录浏览）。
+- GUI 本身不维护另一套流水线：通过子进程调用 `python -m musictidy.cli`（打包后的 exe 走 `musictidy.exe --cli ...`），状态文件、识别分桶、计划类别、执行选项与撤销语义与命令行、飞牛小管家「音乐」页一致。
+- 配置 / 状态 / 计划 / 日志默认放在用户数据目录（Windows `%APPDATA%\musictidy`、macOS `~/Library/Application Support/musictidy`、Linux `~/.local/share/musictidy`），可用环境变量 `MUSICTIDY_GUI_DIR` 覆盖；不写进音乐库目录。
+- 首次打开在「设置音乐目录」卡片选择目录；保存后动作栏按当前阶段只突出一个主操作（开始识别 / 生成整理计划 / 执行整理）。OpenList 后端勾选「写入音乐标签」时会追加 `--write-tags`。
 
 ### 命令行（状态文件流水线，支持 OpenList）
 
@@ -100,13 +104,14 @@ python -m musictidy export --root "D:\Music"
 | `MUSICTIDY_OPENLIST_TOKEN` / `MUSICTIDY_OPENLIST_TOKEN_FILE` | — | CLI 的 OpenList 令牌 / 令牌文件路径 |
 | `MUSICTIDY_OPENLIST_USER` / `MUSICTIDY_OPENLIST_PASSWORD` | — | CLI 用账号密码自动登录 OpenList |
 | `MUSICTIDY_LOG_INTERVAL` | `5` | CLI 心跳日志间隔秒（`0` 关闭） |
+| `MUSICTIDY_GUI_DIR` | 系统用户数据目录 | GUI 配置 / 状态 / 计划 / 日志目录（默认 `%APPDATA%\musictidy` 等） |
 
 ## 自行打包 exe
 
 ```bash
 pip install pyinstaller
-pyinstaller --noconfirm --onefile --windowed --name musictidy --collect-all zhconv run_gui.py
-# 产物在 dist/musictidy.exe；`dist\musictidy.exe --smoke` 可做无界面自检
+pyinstaller --noconfirm --onefile --windowed --name musictidy --collect-all zhconv --hidden-import musictidy.cli run_gui.py
+# 产物在 dist/musictidy.exe；`dist\musictidy.exe --smoke` 做无界面自检，`dist\musictidy.exe --cli ...` 供 GUI 子进程调用 CLI
 ```
 
 ## 致谢

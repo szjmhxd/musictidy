@@ -15,9 +15,10 @@ musictidy/
 │   ├── writer.py       # mutagen 写标签/封面/歌词，tags_already_ok 幂等判断
 │   ├── exporter.py     # 旧命令用：外置歌词/封面导出
 │   ├── quality.py      # 音频规格/质量评估
-│   ├── gui.py          # Tk 图形界面（旧入口 python -m musictidy）
+│   ├── gui.py          # Apple HIG 风格 Tk 图形界面（复用 CLI 状态文件流水线）
+│   ├── gui_engine.py   # GUI 引擎：配置、状态/计划归一化与筛选、CLI 子进程任务封装（不依赖 tkinter）
 │   └── __main__.py     # 旧命令行 match / write / organize / export
-├── tests/              # unittest：test_cli.py + 极小 flac/mp3 夹具
+├── tests/              # unittest：test_cli.py、test_gui_engine.py + 极小 flac/mp3 夹具
 ├── docs/CLI.md         # 命令行版完整说明、OpenList 实测注意点、port-manager 接入约定
 ├── README.md
 ├── smoke_test.py       # 原有冒烟（GUI 项需要带 Tk 的 Python）
@@ -74,9 +75,19 @@ python -m musictidy.cli --state .state\quark.state.json undo --yes
 - **NAS（`M:\`）没有回收站，删除/移动不可恢复**；网络盘删除还可能触发宿主回收站守卫。不要对真实音乐库随意 `apply`，默认只读测试；状态文件与日志放到本地目录而不是音乐库根目录。
 - 不要在仓库里提交状态文件、`logs/`、计划导出、缓存、`.state/` 等运行产物。
 
-## 接入 fnos-port-manager（规划）
+## 图形界面（gui.py / gui_engine.py）
 
-按 `vendor/mediashelf` 同款方式：把 `musictidy/` 包拷到 `port-manager/vendor/musictidy`，运行环境需 Python 3.10+ 与 `mutagen`；通过子进程调用 `python -m musictidy.cli --state <state> scan|identify|plan|apply|undo`。进度正则、stdout 完成行、状态分桶映射、退出码、日志 CSV 复用约定详见 `docs/CLI.md` 末尾「接入飞牛小管家（fnos-port-manager）作为模块」一节；OpenList 地址/令牌走环境变量或 port-manager 配置，不写进状态文件。
+- 入口：`python run_gui.py`、`python -m musictidy` 或 `python -m musictidy.gui`；打包后的 `run_gui.py` 支持 `--smoke` 自检与 `--cli ...` 转交 `musictidy.cli.main`。
+- 设计规范：遵循 Apple HIG（卡片、分段控件 ≤6 段、搜索框带图标 / 占位 / 清除、文本对比度 ≥4.5:1、桌面控件 ≥28pt、状态用「文字徽章 + 颜色」双信号、模态 sheet 单任务、进度可取消），浅 / 深色跟随系统并在主题切换时重建。
+- 架构：GUI 不再实现旧五步流水线，而是通过 `gui_engine.build_cli_args` 组装 `python -m musictidy.cli --state <state> --log-interval 1 scan|identify|plan|apply|undo` 子进程，流式读取日志、解析进度并支持停止；状态 / 计划分桶与飞牛小管家 `server/lib/music.js` 同构。GUI 在 OpenList 后端勾选「写入音乐标签」时额外追加 `--write-tags`。
+- 数据目录：`gui_engine.data_dir()` 默认 Windows `%APPDATA%\musictidy`、macOS `~/Library/Application Support/musictidy`、Linux `~/.local/share/musictidy`，可用 `MUSICTIDY_GUI_DIR` 覆盖；内含 `config.json`（权限 600）、`state.json`、`plan.json`、`logs/`。
+- 主操作层级：无状态时「开始扫描」prominent；有状态后「开始识别」prominent（待识别 >0），识别完成后「生成整理计划」prominent，有计划后「执行整理」prominent，其余为 tinted / plain。
+- Windows 注意：GUI 输入框在窗口首次映射后需要重设 `bg`（`_repaint_setup_entries`）避免原生控件首帧按白底绘制；`tk.Scrollbar` 在深色模式会保留系统亮色，列表使用自绘细滚动条。
+- 测试：`tests/test_gui_engine.py` 覆盖配置校验、状态 / 计划归一化与筛选、CLI 参数组装、进度解析与子进程任务；`smoke_test.py` 覆盖 GUI 构建 / 销毁（需带 Tk 的 Python）。
+
+## 接入 fnos-port-manager（已接入）
+
+已按 `vendor/mediashelf` 同款方式把 CLI 所需的 `musictidy/` 文件拷到 `port-manager/vendor/musictidy`（不含 Tk 界面），运行环境需 Python 3.10+ 与 `mutagen` / `zhconv`；通过子进程调用 `python -m musictidy.cli --state <state> scan|identify|plan|apply|undo`，前端「音乐」页与 GUI 采用同一套状态分桶、计划类别与主按钮层级。进度正则、stdout 完成行、状态分桶映射、退出码、日志 CSV 复用约定详见 `docs/CLI.md` 末尾「接入飞牛小管家（fnos-port-manager）作为模块」一节；OpenList 地址/令牌走环境变量或 port-manager 配置，不写进状态文件。
 
 ## 提交约定
 
